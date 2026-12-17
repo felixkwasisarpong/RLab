@@ -2,6 +2,9 @@
 # cluster.env is read by the shell inside each recipe (never parsed by Make). Every recipe
 # starts with $(LOAD). Groups and their placement (cpu|gpu|egress|local) come from the
 # project's unit specs, so nothing here is project-specific.
+ifeq ($(filter oneshell,$(.FEATURES)),)
+$(error This Makefile needs GNU Make 4 or newer. macOS ships 3.81: run "brew install make" and use "gmake" instead of "make")
+endif
 SHELL := /bin/bash
 .ONESHELL:
 .SHELLFLAGS := -eu -o pipefail -c
