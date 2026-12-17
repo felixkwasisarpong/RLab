@@ -1,0 +1,38 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs,graphicx,amsmath,hyperref}
+\graphicspath{{fig/}}
+% Every number below comes from generated/claims.tex, which `make paper` regenerates from
+% results/stats.json. Never type a result into this file by hand.
+\input{generated/claims.tex}
+
+\title{Hello: a Monte Carlo estimate of $\pi$}
+\author{rlab template}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A template paper whose numbers are bound to the analysis. Across \nunits{} units, the estimate
+at the largest sample size is $\hat\pi = \piestimate$ (95\% CI \pilo--\pihi).
+\end{abstract}
+
+\section{Setup}
+Each unit draws $n$ uniform points in the unit square and reports the fraction inside the
+quarter circle. Units are independent and seeded, so the study is resumable and exactly
+reproducible.
+
+\section{Results}
+Table~\ref{tab:pergroup} and Figure~\ref{fig:error} are generated from the frozen
+\texttt{results/stats.json}.
+
+\input{generated/table_pergroup.tex}
+
+\begin{figure}[t]\centering
+\includegraphics[width=.7\linewidth]{fig1_error.pdf}
+\caption{Absolute error against sample size.}
+\label{fig:error}
+\end{figure}
+
+\end{document}

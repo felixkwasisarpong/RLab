@@ -1,0 +1,30 @@
+# Study configuration. [study], [units], [analysis], [wandb] and [artifact] are read by rlab;
+# everything else belongs to your project (here: [hello]).
+
+[study]
+name = "hello"
+project = "project"            # Python module that implements the contract
+seed = 1
+
+[units]
+chunk = 40                     # units per Slurm array task
+concurrency = 1                # parallel units per task (raise for API-bound work)
+
+[analysis]
+freeze = true                  # stats.json is written once; --force needs a deviations-log entry
+bootstrap_resamples = 2000
+ci = 0.95
+
+[wandb]
+enabled = true
+project = ""                   # empty = study name
+entity = ""
+
+[artifact]
+code_dirs = []                 # extra directories to ship beyond rlab/ project/ configs/ slurm/ tests/ docs/
+
+# ---- project section (hello-world) ----
+[hello]
+sample_sizes = [1000, 10000, 100000]
+n_seeds = 12
+n_dev = 2                      # last n_dev seeds are a development set, excluded from analysis

@@ -1,0 +1,47 @@
+# Every number that appears in the paper, mapped to where it comes from in results/stats.json.
+# `make paper` turns each claim into a LaTeX macro (\<id>) and refuses to build if a path is
+# missing, so the PDF can never carry a stale number. Also generates docs/ARTIFACT.md.
+
+[[claim]]
+id = "piestimate"
+text = "the Monte Carlo estimate of pi at the largest sample size is {value}"
+path = "pi_estimate"
+fmt = ".4f"
+command = "make analyze"
+section = "4"
+
+[[claim]]
+id = "pilo"
+text = "lower 95% bound {value}"
+path = "pi_ci_lo"
+fmt = ".4f"
+command = "make analyze"
+
+[[claim]]
+id = "pihi"
+text = "upper 95% bound {value}"
+path = "pi_ci_hi"
+fmt = ".4f"
+command = "make analyze"
+
+[[claim]]
+id = "nunits"
+text = "{value} units were analysed"
+path = "_meta.n_units"
+command = "make collect"
+
+[[table]]
+id = "pergroup"
+# captions and labels are raw TeX: use single-quoted TOML strings so backslashes pass through.
+caption = 'Estimate and absolute error by sample size (mean and 95\% bootstrap CI over seeds).'
+path = "per_group"
+rowlabel = "Group"
+columns = [
+  { key = "n", label = "n", fmt = "d" },
+  { key = "pi_hat.0", label = '$\hat\pi$', fmt = ".4f" },
+  { key = "abs_error.0", label = "|error|", fmt = ".4f" },
+  { key = "abs_error.1", label = "CI lo", fmt = ".4f" },
+  { key = "abs_error.2", label = "CI hi", fmt = ".4f" },
+]
+command = "make analyze"
+section = "4"
