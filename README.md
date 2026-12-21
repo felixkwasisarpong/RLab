@@ -56,6 +56,9 @@ missing units are submitted.
 
 If a group needs more than `MAX_ARRAY` tasks, `make run` submits multiple arrays, each
 with at most that many tasks. Set `MAX_ARRAY` within your cluster's array-task limit.
+When `EGRESS_PARTITION=login`, `make run` processes egress groups in the foreground and
+returns after they finish. This lets `make all` submit analysis with those outputs present.
+Set an egress partition to schedule these groups through Slurm instead.
 
 ## Start a project
 

@@ -73,8 +73,8 @@ run: plan ## [array jobs] every pending unit; gpu groups chained to their server
 	    local) echo "run $$g: local group, use 'make run-local GROUP=$$g'"; continue ;;
 	  esac
 	  if [ "$$w" = egress ] && [ "$$part" = login ]; then
-	    echo "run $$g: $$n chunks on the login node (nohup; logs/run-$$g-local.out)"
-	    nohup $(PY) -m rlab.run --group "$$g" --all --concurrency "$$UNIT_CONCURRENCY" > "logs/run-$$g-local.out" 2>&1 &
+	    echo "run $$g: $$n chunks on the login node (waiting; logs/run-$$g-local.out)"
+	    WANDB_MODE="$${WANDB_MODE:-offline}" $(PY) -m rlab.run --group "$$g" --all --concurrency "$$UNIT_CONCURRENCY" 2>&1 | tee "logs/run-$$g-local.out"
 	    continue
 	  fi
 	  max=$${MAX_ARRAY:-200}; [[ "$$max" =~ ^[1-9][0-9]*$$ ]] || { echo "MAX_ARRAY must be a positive integer" >&2; exit 1; }
