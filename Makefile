@@ -11,7 +11,8 @@ SHELL := /bin/bash
 .DEFAULT_GOAL := help
 ROOT := $(abspath $(dir $(lastword $(MAKEFILE_LIST))))
 VENV ?= $(HOME)/.venvs/rlab
-PY := $(shell [ -x "$(VENV)/bin/python" ] && echo "$(VENV)/bin/python" || echo python3)
+PYTHON ?= python3
+PY := $(shell [ -x "$(VENV)/bin/python" ] && echo "$(VENV)/bin/python" || echo $(PYTHON))
 
 define LOAD
 cd "$(ROOT)"; export RLAB_ROOT="$(ROOT)"
@@ -24,20 +25,26 @@ MAIL=""; [ -n "$${MAIL_USER:-}" ] && MAIL="--mail-type=END,FAIL --mail-user=$$MA
 groups() { ls "$$RLAB_SCRATCH/results/chunks" 2>/dev/null | sed 's/\.json$$//' || true; }
 where() { $(PY) -c "import json; c=json.load(open('$$RLAB_SCRATCH/results/chunks/$$1.json')); print(c[0][0].get('where','cpu') if c and c[0] else 'cpu')"; }
 nchunks() { $(PY) -c "import json; print(len(json.load(open('$$RLAB_SCRATCH/results/chunks/$$1.json'))))"; }
+record_job() { printf '%s\n' "$$1" | tee -a .jobids; [ -z "$${RLAB_JOBIDS:-}" ] || printf '%s\n' "$$1" >> "$$RLAB_JOBIDS"; }
 endef
 
 help: ## list targets
 	@grep -E '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN{FS=":.*?## "}{printf "  \033[36m%-12s\033[0m %s\n",$$1,$$2}'
 
 env: ## venv with pinned requirements
-	python3 -m venv "$(VENV)" && "$(VENV)/bin/python" -m pip install -q -U pip && "$(VENV)/bin/python" -m pip install -q -r requirements.txt && echo "venv ready: $(VENV)"
+	@$(PYTHON) -c 'import sys; sys.exit("rlab needs Python 3.11 or newer; set PYTHON=python3.12 (or another installed version)") if sys.version_info < (3, 11) else None'
+	$(PYTHON) -m venv "$(VENV)" && "$(VENV)/bin/python" -m pip install -q -U pip && "$(VENV)/bin/python" -m pip install -q -r requirements.txt && echo "venv ready: $(VENV)"
 
 container: ## build apptainer/rlab.sif
 	apptainer build apptainer/rlab.sif apptainer/rlab.def
 
 generate: ## [CPU job] project.generate()
 	$(LOAD)
-	jid=$$(sbatch $$ACCT $$MAIL -p "$$CPU_PARTITION" --parsable --export=ALL,STAGE=generate slurm/stage.sbatch); echo "generate - $$jid" | tee -a .jobids
+	jid=$$(sbatch $$ACCT $$MAIL -p "$$CPU_PARTITION" --parsable --export=ALL,STAGE=generate slurm/stage.sbatch); record_job "generate - $$jid"
+
+generate-wait: ## [CPU job] generate inputs and wait for success (used by make all)
+	$(LOAD)
+	jid=$$(sbatch --wait $$ACCT $$MAIL -p "$$CPU_PARTITION" --parsable --export=ALL,STAGE=generate slurm/stage.sbatch); record_job "generate - $$jid"
 
 generate-local: ## project.generate() here
 	$(LOAD)
@@ -52,7 +59,7 @@ serve: plan ## [GPU jobs] one server per gpu-tagged group (project.serve_command
 	for g in $$(groups); do
 	  [ "$$(where $$g)" = gpu ] || continue
 	  jid=$$(sbatch $$ACCT $$MAIL -p "$$GPU_PARTITION" --gres="$$GPU_GRES" --time="$$SERVE_WALLTIME" --parsable --export=ALL,GROUP=$$g slurm/serve.sbatch)
-	  echo "serve $$g $$jid" | tee -a .jobids
+	  record_job "serve $$g $$jid"
 	done
 
 run: plan ## [array jobs] every pending unit; gpu groups chained to their server; egress groups on EGRESS_PARTITION
@@ -61,7 +68,7 @@ run: plan ## [array jobs] every pending unit; gpu groups chained to their server
 	  n=$$(nchunks $$g); [ "$$n" -gt 0 ] || continue
 	  w=$$(where $$g); dep=""; part="$$CPU_PARTITION"
 	  case "$$w" in
-	    gpu) sj=$$(grep "^serve $$g " .jobids 2>/dev/null | tail -1 | awk '{print $$3}' || true); [ -n "$$sj" ] && dep="--dependency=after:$$sj" ;;
+	    gpu) sj=$$(grep "^serve $$g " "$${RLAB_JOBIDS:-.jobids}" 2>/dev/null | tail -1 | awk '{print $$3}' || true); [ -n "$$sj" ] && dep="--dependency=after:$$sj" ;;
 	    egress) part="$$EGRESS_PARTITION" ;;
 	    local) echo "run $$g: local group, use 'make run-local GROUP=$$g'"; continue ;;
 	  esac
@@ -72,7 +79,7 @@ run: plan ## [array jobs] every pending unit; gpu groups chained to their server
 	  fi
 	  last=$$(( n - 1 )); max=$${MAX_ARRAY:-200}; [ $$last -ge $$max ] && last=$$(( max - 1 ))
 	  jid=$$(sbatch $$ACCT $$MAIL -p "$$part" --time="$$RUN_WALLTIME" $$dep --parsable --export=ALL,GROUP=$$g --array=0-$$last slurm/run.sbatch)
-	  echo "run $$g $$jid ($$n chunks)" | tee -a .jobids
+	  record_job "run $$g $$jid ($$n chunks)"
 	done
 
 run-local: ## one group on this machine: make run-local GROUP=<name>
@@ -85,8 +92,8 @@ collect: ## units -> results/units.jsonl (local)
 
 analyze: ## [CPU job] collect + frozen analyze + figures + paper, after every run job
 	$(LOAD)
-	dep=$$(grep '^run ' .jobids 2>/dev/null | awk '{print $$3}' | paste -sd: - || true)
-	jid=$$(sbatch $$ACCT $$MAIL -p "$$CPU_PARTITION" --parsable $${dep:+--dependency=afterany:$$dep} --export=ALL,STAGE="collect analyze figures paper" slurm/stage.sbatch); echo "analyze - $$jid" | tee -a .jobids
+	dep=$$(grep '^run ' "$${RLAB_JOBIDS:-.jobids}" 2>/dev/null | awk '{print $$3}' | paste -sd: - || true)
+	jid=$$(sbatch $$ACCT $$MAIL -p "$$CPU_PARTITION" --parsable $${dep:+--dependency=afterany:$$dep} --export=ALL,STAGE="collect analyze figures paper" slurm/stage.sbatch); record_job "analyze - $$jid"
 
 analyze-local: ## collect + frozen analyze here
 	$(LOAD)
@@ -121,10 +128,17 @@ watch: ## progress every 60 s
 	$(LOAD)
 	$(PY) -m rlab.status --watch 60
 
-all: generate serve run analyze ## submit the whole chain
+all: ## generate inputs, then submit serve, run, and analyze jobs
+	jobids=$$(mktemp .jobids.XXXXXX)
+	trap 'rm -f "$$jobids"' EXIT
+	export RLAB_JOBIDS="$$jobids"
+	$(MAKE) generate-wait
+	$(MAKE) serve
+	$(MAKE) run
+	$(MAKE) analyze
 	@echo "submitted; job ids in .jobids; 'make watch' to follow"
 
-smoke: ## whole pipeline here, on the dev set, no Slurm: generate -> run -> collect -> analyze -> figures -> paper -> artifact
+smoke: ## whole pipeline locally; optionally restrict groups or dev units in study.toml
 	cd "$(ROOT)"; export RLAB_ROOT="$(ROOT)" RLAB_SCRATCH="$(ROOT)/.smoke" RLAB_INCLUDE_DEV=1 UNIT_CONCURRENCY=4
 	export WANDB_MODE="$${WANDB_MODE:-offline}" WANDB_DIR="$(ROOT)/.smoke/wandb" WANDB_SILENT=true
 	rm -rf "$(ROOT)/.smoke" paper/generated; mkdir -p "$$WANDB_DIR"
@@ -148,7 +162,7 @@ clean-smoke: ## remove smoke outputs
 test: ## unit tests
 	$(PY) -m pytest -q tests 2>/dev/null || $(PY) tests/test_template.py
 
-.PHONY: help env container generate generate-local plan serve run run-local collect analyze analyze-local figures paper artifact sync sync-loop status watch all smoke clean-smoke test
+.PHONY: help env container generate generate-wait generate-local plan serve run run-local collect analyze analyze-local figures paper artifact sync sync-loop status watch all smoke clean-smoke test
 
 # ---------------------------------------------------------------------------------------
 # Remote: run from your laptop. Git is the transport; nothing is copied by hand.

@@ -8,6 +8,15 @@ bound to the statistics, and artifact packaging.
 It is framework-agnostic because it never touches a tensor: a unit of work can be a Monte
 Carlo draw (the included hello-world), one LLM episode, one training run, one image.
 
+## Requirements
+
+- Python 3.11 or newer and GNU Make 4 or newer. On macOS, install a current Python and
+  GNU Make, then use `gmake` in place of `make`. Use `PYTHON=python3.12` (or the name of
+  your installed Python) with `make env` if `python3` is older than 3.11.
+- The local smoke run needs no Slurm account, cluster configuration, or API keys.
+- Cluster runs need Slurm and a configured `cluster.env`. Remote commands also need Git,
+  SSH, and `rsync`. `latexmk` is optional for the PDF; Apptainer is optional for containers.
+
 ## The contract (`project/__init__.py`)
 
 ```python
@@ -36,11 +45,14 @@ make paper      claims.toml -> generated tex + docs/ARTIFACT.md, latexmk if pres
 make artifact   zip with MANIFEST.json and SHA256SUMS
 make status     progress by group from disk; make watch repeats it
 make sync       upload W&B offline runs from a host with internet
-make smoke      whole pipeline locally on the dev set, no Slurm
+make smoke      whole pipeline locally, no Slurm (optionally restrict groups or dev units)
 ```
 
-`make all` submits generate → serve → run → analyze as a dependency chain. Rerun `make run`
-after any failure: only missing units are submitted.
+`make all` waits for the Slurm generation job to finish successfully, then plans units and
+submits serve → run → analyze jobs. Analysis runs after the submitted array jobs finish and
+records failed units as exclusions. `make generate` alone submits a job without waiting;
+run `make plan` only after its inputs exist. Rerun `make run` after a unit failure: only
+missing units are submitted.
 
 ## Start a project
 
@@ -48,9 +60,23 @@ after any failure: only missing units are submitted.
 python -m rlab.new_project ../my-study --name my-study
 cd ../my-study
 # edit project/__init__.py, configs/study.toml, claims.toml, paper/main.tex
-cp cluster.env.example cluster.env; mkdir -p ~/.config/rlab && cp keys.env.example ~/.config/rlab/keys.env
 make env && make smoke
 ```
+
+Use Python 3.11+ for `rlab.new_project` as well. For example, on macOS with Python 3.12
+and GNU Make installed, use `python3.12 -m rlab.new_project ...` and then
+`gmake PYTHON=python3.12 env && gmake smoke` in the new project. `make env` creates a
+virtual environment at `~/.venvs/rlab` by default; set `VENV` to use another path.
+
+The smoke run starts from a clean `.smoke/` directory each time. Check
+`.smoke/results/stats.json` and `.smoke/results/units.jsonl` for results, `paper/fig/` for
+figures, `paper/generated/` for tables, and `artifact/smoke-artifact.zip` for the package.
+Set `units.smoke_groups` or `units.smoke_dev_only` in `configs/study.toml` to limit the
+smoke run; the included study runs all units, including its dev units.
+
+Before a cluster run, copy `cluster.env.example` to `cluster.env` and set the partitions,
+account, modules, and scratch path for your site. Put any API keys in
+`~/.config/rlab/keys.env` using `keys.env.example` as a guide; keep them out of Git.
 
 ## The paper end
 
@@ -62,9 +88,12 @@ build if any path is missing. The rule: no literal result numbers in the tex, ev
 
 ## Pre-registration and freezing
 
-`results/stats.json` is written once. Changing a locked parameter, or re-running the analysis,
-requires a dated row in the study's deviations log first (`/deviation` skill). That is what
-makes a pre-registration mean something after the fact.
+With `analysis.freeze = true`, `results/stats.json` is written once. The analysis command
+refuses to overwrite it unless you run `python -m rlab.analyze --force`. Before changing a
+pre-registered parameter or forcing a new analysis, record the change in
+[`docs/DEVIATIONS.md`](docs/DEVIATIONS.md) and link your study's pre-registration there.
+This is a documented research procedure; the code does not verify log entries or lock
+configuration values.
 
 ## Layout
 
@@ -76,11 +105,13 @@ slurm/       stage / serve / run sbatch templates, all reading cluster.env
 paper/       main.tex, generated/, fig/
 claims.toml  numbers in the paper -> paths in stats.json
 tests/       template tests; `make test`
+docs/        artifact appendix and deviations log
 ```
 
 ## Links
 
-Add your tracker, pre-registration and W&B project here.
+For each new study, add links to its issue tracker, pre-registration, W&B project, and
+published artifact here.
 
 ## Running on a cluster without copying anything
 
