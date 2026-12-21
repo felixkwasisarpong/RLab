@@ -5,4 +5,5 @@
 #SBATCH --output=logs/%x-%A_%a.out
 source "$(dirname "$0")/_common.sh"
 : "${GROUP:?set GROUP}"
-$PY -m rlab.run --group "$GROUP" --chunk "$SLURM_ARRAY_TASK_ID" --concurrency "${UNIT_CONCURRENCY:-1}"
+CHUNK=$(( ${CHUNK_OFFSET:-0} + SLURM_ARRAY_TASK_ID ))
+$PY -m rlab.run --group "$GROUP" --chunk "$CHUNK" --concurrency "${UNIT_CONCURRENCY:-1}"

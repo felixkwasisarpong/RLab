@@ -77,9 +77,16 @@ run: plan ## [array jobs] every pending unit; gpu groups chained to their server
 	    nohup $(PY) -m rlab.run --group "$$g" --all --concurrency "$$UNIT_CONCURRENCY" > "logs/run-$$g-local.out" 2>&1 &
 	    continue
 	  fi
-	  last=$$(( n - 1 )); max=$${MAX_ARRAY:-200}; [ $$last -ge $$max ] && last=$$(( max - 1 ))
-	  jid=$$(sbatch $$ACCT $$MAIL -p "$$part" --time="$$RUN_WALLTIME" $$dep --parsable --export=ALL,GROUP=$$g --array=0-$$last slurm/run.sbatch)
-	  record_job "run $$g $$jid ($$n chunks)"
+	  max=$${MAX_ARRAY:-200}; [[ "$$max" =~ ^[1-9][0-9]*$$ ]] || { echo "MAX_ARRAY must be a positive integer" >&2; exit 1; }
+	  offset=0
+	  while [ "$$offset" -lt "$$n" ]; do
+	    count=$$max; remaining=$$(( n - offset ))
+	    if [ "$$remaining" -lt "$$count" ]; then count=$$remaining; fi
+	    last=$$(( count - 1 ))
+	    jid=$$(sbatch $$ACCT $$MAIL -p "$$part" --time="$$RUN_WALLTIME" $$dep --parsable --export=ALL,GROUP=$$g,CHUNK_OFFSET=$$offset --array=0-$$last slurm/run.sbatch)
+	    record_job "run $$g $$jid (chunks $$offset-$$(( offset + last )) of $$n)"
+	    offset=$$(( offset + count ))
+	  done
 	done
 
 run-local: ## one group on this machine: make run-local GROUP=<name>

@@ -54,6 +54,9 @@ records failed units as exclusions. `make generate` alone submits a job without 
 run `make plan` only after its inputs exist. Rerun `make run` after a unit failure: only
 missing units are submitted.
 
+If a group needs more than `MAX_ARRAY` tasks, `make run` submits multiple arrays, each
+with at most that many tasks. Set `MAX_ARRAY` within your cluster's array-task limit.
+
 ## Start a project
 
 ```bash
